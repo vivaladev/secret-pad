@@ -1,9 +1,10 @@
 #!/bin/bash
 # Save secrets from a JSON array on stdin into the macOS Keychain.
 # [{"name":"JIRA_TOKEN","value":"..."}]
-# Values are not printed.
+# Prints only the names successfully written to Keychain.
 
 set -u
+umask 077
 
 SERVICE="cursor-secret"
 NAMES_FILE="${HOME}/.config/cursor-secrets/names"
@@ -14,11 +15,11 @@ if [[ -t 0 ]]; then
   exit 2
 fi
 
-tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/save-secrets.XXXXXX")
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/save-secrets.XXXXXX") || exit 1
 chmod 700 "$tmpdir"
 trap 'rm -rf "$tmpdir"' EXIT
 
-cat > "$tmpdir/in.json"
+cat > "$tmpdir/in.json" || exit 1
 
 /usr/bin/python3 - "$tmpdir" << 'PY'
 import json
@@ -65,6 +66,8 @@ for index, item in enumerate(items):
 
 (tmpdir / "order").write_text("\n".join(seen) + "\n", encoding="utf-8")
 PY
+validation=$?
+if [[ $validation -ne 0 ]]; then exit "$validation"; fi
 
 remember() {
   local name="$1"
@@ -99,7 +102,8 @@ while IFS= read -r name; do
       -T "$SECURITY" \
       -U \
       -w "$value"; then
-    remember "$name"
+    printf '%s\n' "$name"
+    remember "$name" || fail=1
   else
     echo "save-secrets: не записал ${name}" >&2
     fail=1

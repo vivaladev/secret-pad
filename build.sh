@@ -14,7 +14,7 @@ compile() {
     -framework AppKit \
     -framework CoreText \
     -o "$output" \
-    main.swift
+    main.swift Catalog.swift CatalogView.swift
 }
 
 compile arm64-apple-macos14.0 build/SecretPad-arm64
@@ -30,4 +30,5 @@ cp Info.plist "$APP/Contents/Info.plist"
 cp save-secrets.sh "$APP/Contents/Resources/save-secrets.sh"
 cp fonts/Monocraft.ttf fonts/OFL-Monocraft.txt SecretPad.icns "$APP/Contents/Resources/"
 chmod 755 "$APP/Contents/MacOS/SecretPad" "$APP/Contents/Resources/save-secrets.sh"
+codesign --force --sign - "$APP"
 echo "built $(pwd)/$APP"

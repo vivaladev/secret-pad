@@ -5,13 +5,13 @@ private func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
     NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1)
 }
 
-private let bg = rgb(18, 18, 20)
-private let fieldBg = rgb(28, 28, 32)
-private let ink = rgb(235, 235, 235)
-private let muted = rgb(158, 158, 158)
-private let green = rgb(92, 181, 86)
-private let gray = rgb(141, 143, 147)
-private let danger = rgb(202, 60, 63)
+let bg = rgb(18, 18, 20)
+let fieldBg = rgb(28, 28, 32)
+let ink = rgb(235, 235, 235)
+let muted = rgb(158, 158, 158)
+let green = rgb(92, 181, 86)
+let gray = rgb(141, 143, 147)
+let danger = rgb(202, 60, 63)
 
 private func registerFonts() {
     guard let resource = Bundle.main.resourceURL else { return }
@@ -19,7 +19,7 @@ private func registerFonts() {
     CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
 }
 
-private func pixelFont(size: CGFloat, heavy: Bool) -> NSFont {
+func pixelFont(size: CGFloat, heavy: Bool) -> NSFont {
     NSFont(name: "Monocraft", size: size)
         ?? NSFont.monospacedSystemFont(ofSize: size, weight: heavy ? .semibold : .regular)
 }
@@ -95,18 +95,20 @@ final class PixelText: NSView {
 
     override func layout() {
         super.layout()
-        field.frame = bounds.insetBy(dx: 3, dy: 3)
+        field.frame = bounds.insetBy(dx: 8, dy: 9)
     }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        field.frame = bounds.insetBy(dx: 3, dy: 3)
+        field.frame = bounds.insetBy(dx: 8, dy: 9)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         crisp(NSGraphicsContext.current)
         muted.setFill()
         bounds.fill()
+        fieldBg.setFill()
+        bounds.insetBy(dx: 3, dy: 3).fill()
     }
 
     var text: String {
@@ -173,6 +175,7 @@ final class PixelButton: NSView {
 final class SecretRow: NSView {
     let name = PixelText(placeholder: "Имя секрета")
     let value = PixelText(placeholder: "значение")
+    let tags = PixelText(placeholder: "через запятую")
     let remove = PixelButton(title: "x", fill: gray)
     var onRemove: (() -> Void)?
     var showRemove = false
@@ -189,6 +192,7 @@ final class SecretRow: NSView {
         remove.onClick = { [weak self] in self?.onRemove?() }
         addSubview(name)
         addSubview(value)
+        addSubview(tags)
         addSubview(remove)
     }
 
@@ -203,6 +207,7 @@ final class SecretRow: NSView {
         let cols = columnFrames(width: bounds.width, showRemove: showRemove)
         name.frame = NSRect(x: cols.name.minX, y: 0, width: cols.name.width, height: bounds.height)
         value.frame = NSRect(x: cols.value.minX, y: 0, width: cols.value.width, height: bounds.height)
+        tags.frame = NSRect(x: cols.tags.minX, y: 0, width: cols.tags.width, height: bounds.height)
         if let box = cols.remove {
             remove.isHidden = false
             remove.frame = NSRect(x: box.minX, y: 0, width: box.width, height: bounds.height)
@@ -215,6 +220,7 @@ final class SecretRow: NSView {
 private struct ColumnFrames {
     var name: NSRect
     var value: NSRect
+    var tags: NSRect
     var remove: NSRect?
 }
 
@@ -222,11 +228,12 @@ private func columnFrames(width: CGFloat, showRemove: Bool) -> ColumnFrames {
     let gap: CGFloat = 8
     let removeWidth: CGFloat = showRemove ? 36 : 0
     let tail = showRemove ? gap + removeWidth : 0
-    let fields = max(0, width - tail - gap)
-    let column = floor(fields / 2)
+    let fields = max(0, width - tail - gap * 2)
+    let column = floor(fields / 3)
     return ColumnFrames(
         name: NSRect(x: 0, y: 0, width: column, height: 0),
         value: NSRect(x: column + gap, y: 0, width: column, height: 0),
+        tags: NSRect(x: 2 * (column + gap), y: 0, width: fields - column * 2, height: 0),
         remove: showRemove ? NSRect(x: width - removeWidth, y: 0, width: removeWidth, height: 0) : nil
     )
 }
@@ -267,6 +274,8 @@ final class RowList: NSView {
 final class RootView: NSView {
     let titleLabel = PixelLabel(labelWithString: "Добавьте секрет")
     let nameHeader = PixelLabel(labelWithString: "Имя")
+    let browse = PixelButton(title: "Сохранённые ключи", fill: gray)
+    let tagsHeader = PixelLabel(labelWithString: "Теги")
     let valueHeader = PixelLabel(labelWithString: "Значение")
     let scroll = NSScrollView()
     let list = RowList()
@@ -283,6 +292,7 @@ final class RootView: NSView {
 
         style(titleLabel, size: 24, heavy: true, color: green)
         style(nameHeader, size: 16, heavy: true, color: muted)
+        style(tagsHeader, size: 16, heavy: true, color: muted)
         style(valueHeader, size: 16, heavy: true, color: muted)
         style(status, size: 16, heavy: false, color: muted)
 
@@ -300,6 +310,19 @@ final class RootView: NSView {
         addButton.autoresizingMask = []
         saveButton.autoresizingMask = []
 
+        browse.onClick = { [weak self] in
+            guard let self, let window = self.window else { return }
+            window.makeFirstResponder(nil)
+            let catalog = CatalogView(frame: self.bounds)
+            catalog.onBack = { [weak window] in
+                self.frame = window?.contentView?.bounds ?? self.bounds
+                window?.contentView = self
+            }
+            window.contentView = catalog
+            catalog.refresh()
+        }
+        addSubview(browse)
+        addSubview(tagsHeader)
         addSubview(titleLabel)
         addSubview(nameHeader)
         addSubview(valueHeader)
@@ -333,11 +356,13 @@ final class RootView: NSView {
         super.layout()
         let pad: CGFloat = 22
         let width = bounds.width - pad * 2
-        titleLabel.frame = NSRect(x: pad, y: 12, width: width, height: 36)
+        titleLabel.frame = NSRect(x: pad, y: 12, width: width - 240, height: 36)
+        browse.frame = NSRect(x: pad + width - 230, y: 8, width: 230, height: 40)
 
         let showRemove = list.rows.count > 1
         let cols = columnFrames(width: width, showRemove: showRemove)
         nameHeader.frame = NSRect(x: pad + cols.name.minX, y: 54, width: cols.name.width, height: 18)
+        tagsHeader.frame = NSRect(x: pad + cols.tags.minX, y: 54, width: cols.tags.width, height: 18)
         valueHeader.frame = NSRect(x: pad + cols.value.minX, y: 54, width: cols.value.width, height: 18)
 
         let scrollTop: CGFloat = 78
@@ -398,11 +423,13 @@ final class RootView: NSView {
 
     private func setBusy(_ busy: Bool) {
         saving = busy
+        browse.isEnabled = !busy
         addButton.isEnabled = !busy
         saveButton.isEnabled = !busy
         for row in list.rows {
             row.name.field.isEnabled = !busy
             row.value.field.isEnabled = !busy
+            row.tags.field.isEnabled = !busy
             row.remove.isEnabled = !busy
         }
     }
@@ -420,19 +447,27 @@ final class RootView: NSView {
             let payload = drafts.map { ["name": $0.name, "value": $0.value] }
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let result = Self.runScript(payload)
+                var changes: Catalog.Tags = [:]
+                for draft in drafts where result.saved.contains(draft.name) && !draft.tags.isEmpty {
+                    changes[draft.name] = draft.tags
+                }
+                let tagsSaved = (try? TagStore.local.update(changes)) != nil
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.setBusy(false)
-                    switch result {
-                    case .success:
-                        for row in self.list.rows {
-                            row.value.text = ""
+                    for row in self.list.rows {
+                        let name = row.name.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard result.saved.contains(name) else { continue }
+                        row.value.text = ""
+                        if tagsSaved {
+                            row.name.text = ""
+                            row.tags.text = ""
                         }
-                        let names = drafts.map(\.name).joined(separator: ", ")
-                        self.setStatus("Сохранено: \(names).", color: green)
-                    case .failure(let message):
-                        self.setStatus(message, color: danger)
                     }
+                    var message = "Сохранено ключей: \(result.saved.count) из \(drafts.count)."
+                    if let error = result.error { message += " " + error }
+                    if !tagsSaved { message += " Не удалось записать теги." }
+                    self.setStatus(message, color: result.error == nil && tagsSaved ? green : danger)
                 }
             }
         }
@@ -441,6 +476,7 @@ final class RootView: NSView {
     private struct Draft {
         var name: String
         var value: String
+        var tags: [String]
     }
 
     private enum Collected {
@@ -454,7 +490,8 @@ final class RootView: NSView {
         for row in list.rows {
             let name = row.name.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let value = row.value.text
-            if name.isEmpty && value.isEmpty { continue }
+            let tags = Catalog.parse(row.tags.text)
+            if name.isEmpty && value.isEmpty && tags.isEmpty { continue }
             if name.isEmpty || value.isEmpty {
                 return .invalid("Заполни и имя, и значение.")
             }
@@ -465,15 +502,17 @@ final class RootView: NSView {
             if drafts.contains(where: { $0.name == name }) {
                 return .invalid("Имя \(name) повторяется.")
             }
-            drafts.append(Draft(name: name, value: value))
+            drafts.append(Draft(name: name, value: value, tags: tags))
         }
         if drafts.isEmpty { return .empty }
         return .ready(drafts)
     }
 
-    private enum ScriptResult {
-        case success
-        case failure(String)
+    private struct ScriptResult {
+        let saved: Set<String>
+        let error: String?
+
+        static func failure(_ message: String) -> Self { Self(saved: [], error: message) }
     }
 
     private static func runScript(_ items: [[String: String]]) -> ScriptResult {
@@ -488,10 +527,10 @@ final class RootView: NSView {
         process.arguments = [script.path]
         let input = Pipe()
         let output = Pipe()
-        let errors = Pipe()
+
         process.standardInput = input
         process.standardOutput = output
-        process.standardError = errors
+        process.standardError = FileHandle.nullDevice
         do {
             try process.run()
         } catch {
@@ -499,23 +538,11 @@ final class RootView: NSView {
         }
         input.fileHandleForWriting.write(data)
         try? input.fileHandleForWriting.close()
+        let dataOut = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        let errText = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        var message = errText.trimmingCharacters(in: .whitespacesAndNewlines)
-        for item in items {
-            let value = item["value"] ?? ""
-            let name = item["name"] ?? "NAME"
-            if !value.isEmpty {
-                message = message.replacingOccurrences(of: value, with: "$\(name)")
-            }
-        }
-        if process.terminationStatus == 0 {
-            return .success
-        }
-        if message.isEmpty {
-            message = "Не получилось записать в Связку ключей."
-        }
-        return .failure(message)
+        let saved = Set(String(decoding: dataOut, as: UTF8.self).split(separator: "\n").map(String.init))
+        let success = process.terminationStatus == 0 && saved == Set(items.compactMap { $0["name"] })
+        return ScriptResult(saved: saved, error: success ? nil : "Ошибка записи. Проверьте Связку ключей и список имён.")
     }
 }
 
@@ -527,12 +554,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return editor
     }()
     let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 560, height: 280),
+        contentRect: NSRect(x: 0, y: 0, width: 900, height: 440),
         styleMask: [.titled, .closable, .miniaturizable, .resizable],
         backing: .buffered,
         defer: false
     )
-    let root = RootView(frame: NSRect(x: 0, y: 0, width: 560, height: 280))
+    let root = RootView(frame: NSRect(x: 0, y: 0, width: 900, height: 440))
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeEditMenu()
@@ -553,8 +580,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         root.autoresizingMask = [.width, .height]
         window.contentView = root
-        window.minSize = NSSize(width: 520, height: 280)
-        window.setContentSize(NSSize(width: 560, height: 280))
+        window.contentMinSize = NSSize(width: 720, height: 300)
+        window.setContentSize(NSSize(width: 900, height: 440))
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
